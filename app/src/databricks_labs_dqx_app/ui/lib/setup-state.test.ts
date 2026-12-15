@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import de from "./i18n/locales/de.json";
 import en from "./i18n/locales/en.json";
 import es from "./i18n/locales/es.json";
 import fr from "./i18n/locales/fr.json";
 import it from "./i18n/locales/it.json";
+import pl from "./i18n/locales/pl.json";
 import ptBR from "./i18n/locales/pt-BR.json";
 import {
   configurationListsWanted,
+  offersSetupCompletion,
   setupView,
   unacknowledgedWarnings,
   warningKey,
@@ -214,6 +217,34 @@ describe("setup warnings review", () => {
   });
 });
 
+describe("setup completion step", () => {
+  const ready = status(report("ready"), true);
+
+  test("is offered once to an administrator who worked through setup", () => {
+    expect(offersSetupCompletion(setupView(ready), true, false)).toBe(true);
+    expect(offersSetupCompletion(setupView(ready), true, true)).toBe(false);
+  });
+
+  test("is skipped when Studio was already ready, e.g. after a restart", () => {
+    expect(offersSetupCompletion(setupView(ready), false, false)).toBe(false);
+  });
+
+  test("is never offered to non-administrators or before setup is ready", () => {
+    expect(offersSetupCompletion(setupView(status(report("ready"), false)), true, false)).toBe(false);
+    expect(offersSetupCompletion(setupView(status(report("setup_required"), true)), true, false)).toBe(false);
+  });
+});
+
+// Swap each English _one/_other plural pair for the plural forms *locale* needs (from
+// Intl.PluralRules, e.g. one/few/many/other for Polish), so key sets compare per plural group.
+function withPluralForms(keys: string[], locale: string): string[] {
+  const forms = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
+  const pluralBases = new Set(keys.filter((key) => key.endsWith("_other")).map((key) => key.slice(0, -"_other".length)));
+  const isPluralForm = (key: string) => /_(one|other)$/.test(key) && pluralBases.has(key.replace(/_(one|other)$/, ""));
+  const pluralKeys = [...pluralBases].flatMap((base) => forms.map((form) => `${base}_${form}`));
+  return [...keys.filter((key) => !isPluralForm(key)), ...pluralKeys].sort();
+}
+
 function leafKeys(value: unknown, prefix = ""): string[] {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return [prefix];
 
@@ -231,5 +262,7 @@ describe("locale keys", () => {
     expect(leafKeys(ptBR)).toEqual(englishKeys);
     expect(leafKeys(it)).toEqual(englishKeys);
     expect(leafKeys(es)).toEqual(englishKeys);
+    expect(leafKeys(de)).toEqual(englishKeys);
+    expect(leafKeys(pl)).toEqual(withPluralForms(englishKeys, "pl"));
   });
 });

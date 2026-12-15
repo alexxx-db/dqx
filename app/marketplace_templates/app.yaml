@@ -1,6 +1,7 @@
 command:
   - uv
   - run
+  - --frozen
   - --no-dev
   - python
   - -m

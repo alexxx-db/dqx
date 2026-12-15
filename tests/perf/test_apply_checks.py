@@ -744,6 +744,36 @@ def test_benchmark_foreach_is_not_greater_than(benchmark, ws, generated_integer_
     assert result == EXPECTED_ROWS
 
 
+def test_benchmark_is_greater_than(benchmark, ws, generated_df):
+    dq_engine = DQEngine(workspace_client=ws, extra_params=EXTRA_PARAMS)
+    checks = [
+        DQRowRule(
+            criticality="error",
+            check_func=check_funcs.is_greater_than,
+            column="col6",
+            check_func_kwargs={"limit": datetime(2025, 1, 1, 1, 0, 0)},
+        )
+    ]
+    checked = dq_engine.apply_checks(generated_df, checks)
+    actual_count = benchmark(lambda: checked.count())
+    assert actual_count == EXPECTED_ROWS
+
+
+def test_benchmark_is_less_than(benchmark, ws, generated_df):
+    dq_engine = DQEngine(workspace_client=ws, extra_params=EXTRA_PARAMS)
+    checks = [
+        DQRowRule(
+            criticality="error",
+            check_func=check_funcs.is_less_than,
+            column="col5",
+            check_func_kwargs={"limit": datetime(2025, 8, 19).date()},
+        ),
+    ]
+    checked = dq_engine.apply_checks(generated_df, checks)
+    actual_count = benchmark(lambda: checked.count())
+    assert actual_count == EXPECTED_ROWS
+
+
 def test_benchmark_has_num_decimal_places(benchmark, ws, generated_df):
     dq_engine = DQEngine(workspace_client=ws, extra_params=EXTRA_PARAMS)
     checks = [
@@ -1127,6 +1157,27 @@ def test_benchmark_sql_query(benchmark, ws, generated_df):
     ]
     checked = dq_engine.apply_checks(generated_df, checks)
     actual_count = benchmark(lambda: checked.count())
+    assert actual_count == EXPECTED_ROWS
+
+
+def test_benchmark_many_independent_sql_queries(benchmark, ws, generated_df):
+    # Independent queries read the untouched input, so the plan grows linearly rather than doubling with each check.
+    dq_engine = DQEngine(workspace_client=ws, extra_params=EXTRA_PARAMS)
+    checks = [
+        DQDatasetRule(
+            name=f"sql_query_{index}",
+            criticality="error",
+            check_func=check_funcs.sql_query,
+            check_func_kwargs={
+                "query": f"SELECT col2, SUM(col1) > {index} AS condition FROM {{{{input_view}}}} GROUP BY col2",
+                "merge_columns": ["col2"],
+                "condition_column": "condition",
+                "negate": True,
+            },
+        )
+        for index in range(10)
+    ]
+    actual_count = benchmark(lambda: dq_engine.apply_checks(generated_df, checks).count())
     assert actual_count == EXPECTED_ROWS
 
 
